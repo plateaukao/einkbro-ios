@@ -203,6 +203,15 @@ class DomainConfigManager(
 
     fun getFontSize(url: String): Int = resolve(url) { it.fontSize } ?: display.fontSize
 
+    fun setFontSize(url: String, size: Int) {
+        val rule = matchingRules(url).firstOrNull { it.fontSize != null }
+        if (rule == null) {
+            display.fontSize = size
+        } else {
+            updateDomainConfig(rule.copy(fontSize = size))
+        }
+    }
+
     fun getFontType(url: String): FontType = resolve(url) { it.fontType } ?: display.fontType
 
     fun getBoldFontStyle(url: String): Boolean = resolve(url) { it.boldFontStyle } ?: display.boldFontStyle

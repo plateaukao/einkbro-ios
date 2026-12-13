@@ -42,8 +42,10 @@ import platform.Foundation.NSURLAuthenticationMethodServerTrust
 import platform.Foundation.NSURLCredential
 import platform.Foundation.NSURLCredentialPersistence
 import platform.Foundation.NSMutableURLRequest
+import platform.Foundation.NSNumber
 import platform.Foundation.NSURLRequest
 import platform.Foundation.NSValue
+import platform.Foundation.valueForKey
 import platform.UIKit.valueWithCGRect
 import platform.UIKit.viewPrintFormatter
 import platform.Foundation.NSSelectorFromString
@@ -62,6 +64,7 @@ import platform.UIKit.UIApplication
 import platform.UIKit.UIColor
 import platform.UIKit.systemBackgroundColor
 import platform.UIKit.UIDevice
+import platform.UIKit.UIUserInterfaceIdiomPad
 import platform.UIKit.UIImage
 import platform.UIKit.UIImageJPEGRepresentation
 import platform.UIKit.UIControlEventValueChanged
@@ -430,6 +433,29 @@ class WKWebViewEngine(
 
     override fun setUserAgent(userAgent: String?) {
         webView.customUserAgent = userAgent
+    }
+
+    private val viewScaleSetter = NSSelectorFromString("_setViewScale:")
+
+    override fun applyPageZoomForFontSize(percent: Int): Boolean {
+        if (UIDevice.currentDevice.userInterfaceIdiom != UIUserInterfaceIdiomPad) return false
+        val zoom = if (percent > 0) percent / 100.0 else 1.0
+        // Safari's aA zoom uses WebKit's viewScale (_setViewScale: ->
+        // WebPageProxy::setViewportConfigurationViewLayoutSize), which scales both
+        // page content and text while keeping scrollView.contentSize.width equal to
+        // the viewport width (reflowing content cleanly). WKWebView.pageZoom instead
+        // applies CSS root zoom without updating the iOS viewport layout width,
+        // expanding contentSize.width beyond the screen and triggering mobile media
+        // breakpoints that cancel out responsive font sizes.
+        if (webView.respondsToSelector(viewScaleSetter)) {
+            val current = (webView.valueForKey("viewScale") as? NSNumber)?.doubleValue ?: 1.0
+            if (abs(current - zoom) > 0.001) {
+                webView.setValue(zoom, forKey = "viewScale")
+            }
+        } else if (webView.pageZoom != zoom) {
+            webView.pageZoom = zoom
+        }
+        return true
     }
 
     override fun setJavaScriptEnabled(enabled: Boolean) {

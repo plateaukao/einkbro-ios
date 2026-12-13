@@ -251,7 +251,8 @@ class WebContentHelper(
     // --- main style slot (fonts, colors, filters, text size) --------------
 
     fun updateCssStyle() {
-        updateCssSlot(CSS_SLOT_MAIN, buildMainCss(engine.currentUrl().orEmpty(), isReaderModeOn))
+        val url = engine.currentUrl().orEmpty()
+        updateCssSlot(CSS_SLOT_MAIN, prepareMainStyle(url, isReaderModeOn))
         updateFitWidthClip()
     }
 
@@ -262,16 +263,16 @@ class WebContentHelper(
      * page finish, so that later call finds the slot populated and skips the
      * DOM mutation.
      */
-    fun documentStartCss(url: String): String = buildMainCss(url, readerMode = false)
+    fun documentStartCss(url: String): String = prepareMainStyle(url, readerMode = false)
 
-    private fun buildMainCss(url: String, readerMode: Boolean): String {
+    private fun prepareMainStyle(url: String, readerMode: Boolean): String {
         val fontType =
             if (readerMode) config.display.readerFontType else config.getFontType(url)
         val isBlackFont = config.getBlackFontStyle(url)
         val isBoldFont = config.getBoldFontStyle(url)
         val boldness = config.getFontBoldness(url)
-        val textSize =
-            if (readerMode) config.display.readerFontSize else config.getFontSize(url)
+        val textSize = if (readerMode) config.display.readerFontSize else config.getFontSize(url)
+        val usesPageZoom = engine.applyPageZoomForFontSize(textSize)
 
         // Font CSS first: its @import rules must precede any other rule.
         val fontCss = when (fontType) {
@@ -284,13 +285,11 @@ class WebContentHelper(
             FontType.KO_GAMJA -> KO_GAMJA_FONT_CSS
         }
 
-        // Android scales text natively via WebSettings.textZoom; WKWebView has
-        // no equivalent, so text size rides in the same CSS slot.
-        // -webkit-text-size-adjust is NOT inherited and virtually every site
-        // resets it on body, so an html-only rule never applies — hit both.
+        // A page can override inherited text-size-adjust on any descendant.
+        // Apply the explicit user scale there as well so those blocks resize.
         val textSizeCss =
-            if (textSize != 100)
-                "html, body { -webkit-text-size-adjust: $textSize% !important; }\n"
+            if (!usesPageZoom && textSize != 100)
+                "html, body, body * { -webkit-text-size-adjust: $textSize% !important; }\n"
             else ""
 
         // Empty blob clears the slot — that's how styles turn off without reload.

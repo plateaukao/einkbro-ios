@@ -591,7 +591,8 @@ fun BrowserScreen(
                     config.display.readerFontSize =
                         (config.display.readerFontSize + 20).coerceAtMost(300)
                 } else {
-                    config.display.fontSize = (config.display.fontSize + 20).coerceAtMost(300)
+                    val url = currentEngine?.currentUrl().orEmpty()
+                    config.domain.setFontSize(url, (config.getFontSize(url) + 20).coerceAtMost(300))
                 }
                 currentHelper?.updateCssStyle()
             }
@@ -600,7 +601,8 @@ fun BrowserScreen(
                     config.display.readerFontSize =
                         (config.display.readerFontSize - 20).coerceAtLeast(50)
                 } else {
-                    config.display.fontSize = (config.display.fontSize - 20).coerceAtLeast(50)
+                    val url = currentEngine?.currentUrl().orEmpty()
+                    config.domain.setFontSize(url, (config.getFontSize(url) - 20).coerceAtLeast(50))
                 }
                 currentHelper?.updateCssStyle()
             }
@@ -1758,6 +1760,7 @@ fun BrowserScreen(
                     )
                 } else {
                     FontDialogContent(
+                        url = engine?.currentUrl().orEmpty(),
                         onFontTypeChanged = {
                             showFontDialog = false
                             showFontBrowser = true

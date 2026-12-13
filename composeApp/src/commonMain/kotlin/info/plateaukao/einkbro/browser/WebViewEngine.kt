@@ -89,6 +89,9 @@ interface WebViewEngine {
     /** Enables/disables pinch-to-zoom on the page. */
     fun setZoomEnabled(enabled: Boolean)
 
+    /** Applies Safari-style viewport zoom on iPad and reports whether CSS text scaling should be skipped. */
+    fun applyPageZoomForFontSize(percent: Int): Boolean
+
     /** Installs/removes the pull-to-refresh control (UIRefreshControl on iOS). */
     fun setPullToRefreshEnabled(enabled: Boolean) {}
 

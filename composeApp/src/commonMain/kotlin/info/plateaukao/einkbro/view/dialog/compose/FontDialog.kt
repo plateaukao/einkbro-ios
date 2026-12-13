@@ -39,12 +39,13 @@ import kotlinx.coroutines.launch
 fun FontDialogContent(
     onFontTypeChanged: () -> Unit = {},
     onDismiss: () -> Unit = {},
+    url: String = "",
 ) {
     val config = AppServices.config
     val customFontName = remember {
         mutableStateOf(config.display.customFontInfo?.name.orEmpty())
     }
-    val fontSizeState = remember { mutableIntStateOf(config.display.fontSize) }
+    val fontSizeState = remember(url) { mutableIntStateOf(config.getFontSize(url)) }
     val customFontSizeState = remember { mutableIntStateOf(config.display.customFontSize) }
     val scope = rememberCoroutineScope()
     MainFontDialog(
@@ -53,7 +54,7 @@ fun FontDialogContent(
         selectedFontType = config.display.fontType,
         customFontName = customFontName.value,
         onFontSizeClick = {
-            config.display.fontSize = it
+            config.domain.setFontSize(url, it)
             fontSizeState.value = it
             onDismiss()
         },
@@ -74,7 +75,7 @@ fun FontDialogContent(
                     Res.string.custom_scale_desc,
                     customFontSizeState.value.toString(),
                 )?.trim()?.toIntOrNull() ?: return@launch
-                config.display.fontSize = value
+                config.domain.setFontSize(url, value)
                 config.display.customFontSize = value
                 fontSizeState.value = value
                 customFontSizeState.value = value

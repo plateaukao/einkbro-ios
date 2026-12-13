@@ -619,8 +619,11 @@ class BrowserViewModel : ViewModel(), WebViewEngineListener {
             // Stale selection/menu from the previous tab must not linger.
             selectionInfo.value = null
             contextMenuLink.value = null
-            // Pages loaded before ebook mode was toggled have no (or a stale)
-            // tap reporter — re-arm the newly shown tab.
+            // Pages loaded before ebook mode or font/style settings changed
+            // need their tap reporter and CSS/zoom synced on activation.
+            if (album.isLoaded && !album.isAIPage) {
+                helpers[album.id]?.updateCssStyle()
+            }
             helpers[album.id]?.updateEbookTouchMode()
             syncCurrentState()
             persistTabs()
@@ -752,6 +755,7 @@ class BrowserViewModel : ViewModel(), WebViewEngineListener {
         if (Assets.isLoaded) {
             engine.installUserScript(Assets.get("fix_scrolling.js"), atDocumentStart = false)
         }
+        splitFontSize = 100
         splitAlbum.value = album
         applyWebConfig(engine, target)
         engine.loadUrl(target)
@@ -762,6 +766,7 @@ class BrowserViewModel : ViewModel(), WebViewEngineListener {
         val album = splitAlbum.value ?: return
         engines.remove(album.id)?.destroy()
         helpers.remove(album.id)
+        splitFontSize = 100
         splitAlbum.value = null
     }
 
@@ -784,13 +789,17 @@ class BrowserViewModel : ViewModel(), WebViewEngineListener {
         if (mainUrl.isNotBlank() && mainUrl != "about:blank") split.loadUrl(mainUrl)
     }
 
-    /** Split-pane font +/- (WKWebView has no textZoom; scale via CSS). */
+    private var splitFontSize = 100
+
+    /** Split-pane font +/- (uses native viewScale on iPad, CSS text-size-adjust on iPhone). */
     fun adjustSplitFont(delta: Int) {
-        splitEngine?.evaluateJavascript(
-            "(function(){var e=document.documentElement;" +
-                "var c=parseInt(e.style.webkitTextSizeAdjust)||100;" +
-                "e.style.webkitTextSizeAdjust=Math.max(20,c+($delta))+'%';})();"
-        )
+        val engine = splitEngine ?: return
+        splitFontSize = (splitFontSize + delta).coerceIn(50, 300)
+        if (!engine.applyPageZoomForFontSize(splitFontSize)) {
+            engine.evaluateJavascript(
+                "(function(){document.documentElement.style.webkitTextSizeAdjust='${splitFontSize}%';})();"
+            )
+        }
     }
 
     /** Install the main pane's scroll reporter once so scroll-sync can mirror it. */
