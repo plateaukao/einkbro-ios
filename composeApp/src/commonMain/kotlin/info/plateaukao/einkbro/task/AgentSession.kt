@@ -5,6 +5,7 @@ import info.plateaukao.einkbro.data.remote.FunctionCall
 import info.plateaukao.einkbro.data.remote.OpenAiRepository
 import info.plateaukao.einkbro.data.remote.ToolCall
 import info.plateaukao.einkbro.data.remote.ToolChatMessage
+import info.plateaukao.einkbro.data.remote.ToolChatOutcome
 import info.plateaukao.einkbro.data.remote.chatWithTools
 import info.plateaukao.einkbro.preference.ChatGPTActionInfo
 import info.plateaukao.einkbro.preference.GptActionType
@@ -55,10 +56,12 @@ class AgentSession(private val tools: BrowserTools) {
         var iter = 0
         while (iter < MAX_AGENT_ITERATIONS) {
             iter++
-            val resp = openAi.chatWithTools(history, AgentToolSchema.tools, actionInfo)
-            if (resp == null) {
-                tools.error("LLM call failed on step $iter")
-                return
+            val resp = when (val outcome = openAi.chatWithTools(history, AgentToolSchema.tools, actionInfo)) {
+                is ToolChatOutcome.Success -> outcome.completion
+                is ToolChatOutcome.Failure -> {
+                    tools.error("LLM call failed on step $iter: ${outcome.reason}")
+                    return
+                }
             }
             val msg = resp.choices.firstOrNull()?.message
             if (msg == null) {
@@ -68,7 +71,7 @@ class AgentSession(private val tools: BrowserTools) {
             val toolCalls = msg.toolCalls.orEmpty()
             if (toolCalls.isEmpty()) {
                 val text = msg.content.orEmpty().ifBlank { "(no response)" }
-                history += ToolChatMessage(role = "assistant", content = text)
+                history += ToolChatMessage(role = "assistant", content = text, rawItems = msg.rawItems)
                 tools.finish(text)
                 return
             }
@@ -77,6 +80,7 @@ class AgentSession(private val tools: BrowserTools) {
                 role = "assistant",
                 content = msg.content,
                 toolCalls = toolCalls,
+                rawItems = msg.rawItems,
             )
             for (call in toolCalls) {
                 tools.tool("${call.function.name} ${call.function.arguments.take(120)}")
