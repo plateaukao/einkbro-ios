@@ -840,7 +840,7 @@ object BackupManager {
     private val GPT_PREF_KEYS = setOf(
         "sp_gpt_api_key", "sp_gemini_api_key", "sp_gpt_system_prompt", "sp_gpt_user_prompt",
         "sp_gpt_user_prompt_web_page", "sp_gp_model", "sp_gpt_voice_model", "sp_gpt_voice_prompt",
-        "sp_alternative_model", "sp_gemini_model", "sp_use_openai_tts", "sp_external_search_with_gpt",
+        "sp_alternative_model", "sp_gemini_model", "sp_gemini_transcribe_model", "sp_use_openai_tts", "sp_external_search_with_gpt",
         "sp_enable_open_ai_stream", "sp_gpt_action_items", "sp_gpt_action_external",
         "sp_gpt_for_chat_web", "sp_gpt_for_summary", "sp_gpt_server_url", "sp_use_custom_gpt_url",
         "sp_use_gemini_api", "K_GPT_VOICE_OPTION",

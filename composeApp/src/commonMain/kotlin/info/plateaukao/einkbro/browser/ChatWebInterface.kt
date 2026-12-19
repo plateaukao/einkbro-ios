@@ -101,8 +101,7 @@ class ChatWebInterface(
         }
     }
 
-    /** Materializes chat.html (+ marked.min.js beside it, so its relative
-     *  script URL resolves) and loads it — Android's loadUrl(chat.html). */
+    /** Materializes chat.html and its local scripts, then loads it. */
     fun loadChatPage(initialPrompt: String? = null) {
         pendingInitialPrompt = initialPrompt?.takeIf { it.isNotBlank() }
         val page = FileStore.writeBytes(
@@ -110,6 +109,9 @@ class ChatWebInterface(
         )
         FileStore.writeBytes(
             CHAT_DIR, "marked.min.js", Assets.get("marked.min.js").encodeToByteArray()
+        )
+        FileStore.writeBytes(
+            CHAT_DIR, "mermaid_render.js", Assets.get("mermaid_render.js").encodeToByteArray()
         )
         if (page != null) engine.loadFile(page)
     }

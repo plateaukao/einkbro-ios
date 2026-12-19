@@ -240,9 +240,12 @@ fun BrowserScreen(
                 info.plateaukao.einkbro.preference.TabConfig.K_SHOW_TAB_BAR ->
                     showTabStrip = config.tab.shouldShowTabBar
                 in uiKeys -> toolbarRefreshTick += 1
+                info.plateaukao.einkbro.preference.BrowserConfig.K_ENABLE_VIDEO_AUTOPLAY -> {
+                    browserViewModel.currentEngine?.takeUnless { it.album.isAIPage }?.reload()
+                    browserViewModel.splitEngine?.reload()
+                }
                 // Android reloads the page for these (BrowserActivity L1124-31).
                 info.plateaukao.einkbro.preference.BrowserConfig.K_DESKTOP,
-                info.plateaukao.einkbro.preference.BrowserConfig.K_ENABLE_VIDEO_AUTOPLAY,
                 info.plateaukao.einkbro.preference.BrowserConfig.K_ENABLE_CUSTOM_USER_AGENT,
                 info.plateaukao.einkbro.preference.BrowserConfig.K_CUSTOM_USER_AGENT,
                 info.plateaukao.einkbro.preference.DisplayConfig.K_DARK_MODE -> {
@@ -982,7 +985,7 @@ fun BrowserScreen(
                 }
                 nearBottom = y > maxY - bottomGuard
                 pageInfo = computePageInfo(
-                    y, maxY, viewport, config.touch.pageReservedOffsetInString
+                    y, maxY, viewport, config.getPageReservedOffset(browserViewModel.currentEngine?.currentUrl().orEmpty())
                 )
                 when {
                     imeVisible -> Unit
@@ -1815,8 +1818,7 @@ fun BrowserScreen(
     if (showSiteSettings) {
         val dismissSiteSettings: () -> Unit = {
             showSiteSettings = false
-            // Per-site JS/adblock/UA overrides apply to future loads.
-            browserViewModel.reapplyWebConfig()
+            browserViewModel.reapplySiteSettings()
             if (returnToSiteRules) {
                 returnToSiteRules = false
                 showSiteRules = true
@@ -2218,7 +2220,7 @@ fun BrowserScreen(
     if (showSiteRules) {
         Surface(Modifier.fillMaxSize(), color = MaterialTheme.colors.background) {
             info.plateaukao.einkbro.activity.SiteRuleListScreen(
-                onClose = { showSiteRules = false; browserViewModel.reapplyWebConfig() },
+                onClose = { showSiteRules = false; browserViewModel.reapplySiteSettings() },
                 // the rule key becomes a synthetic URL so the editor opens on that scope
                 onEdit = { key ->
                     siteSettingsUrl = "https://$key"
@@ -2499,11 +2501,12 @@ private fun computePageInfo(
     reservedOffset: String,
 ): String {
     if (viewport <= 0) return ""
-    val pageHeight = if (reservedOffset.endsWith('%')) {
-        val pct = reservedOffset.dropLast(1).toIntOrNull() ?: 0
+    val offset = reservedOffset.trim()
+    val pageHeight = if (offset.endsWith('%')) {
+        val pct = offset.dropLast(1).toIntOrNull() ?: 0
         viewport * (100 - pct) / 100
     } else {
-        viewport - (reservedOffset.toIntOrNull() ?: 0)
+        viewport - (offset.toIntOrNull() ?: 0)
     }
     if (pageHeight <= 0) return ""
     if (maxY <= 0) return "1/1"

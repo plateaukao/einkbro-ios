@@ -31,8 +31,7 @@ import kotlinx.coroutines.launch
 /**
  * Real port of the Android TranslationViewModel: Google text translation plus
  * LLM (OpenAI-compatible + Gemini) queries drive the translate popup. Android's
- * DeepL and Papago providers (including Papago image OCR) are not ported; the
- * Naver dict WebView surface is not either.
+ * DeepL, Papago, and Naver providers are retired.
  */
 class TranslationViewModel(
     private val config: ConfigManager = AppServices.config,
@@ -47,6 +46,8 @@ class TranslationViewModel(
 
     private val _responseMessage = MutableStateFlow(AnnotatedString(""))
     val responseMessage: StateFlow<AnnotatedString> = _responseMessage.asStateFlow()
+    private val _responseMarkdown = MutableStateFlow("")
+    val responseMarkdown: StateFlow<String> = _responseMarkdown.asStateFlow()
 
     private val _inputMessage = MutableStateFlow("")
     val inputMessage: StateFlow<String> = _inputMessage.asStateFlow()
@@ -98,6 +99,7 @@ class TranslationViewModel(
         isTaskStreamActive = false
         _inputMessage.value = userMessage.unescape()
         _responseMessage.value = AnnotatedString("...")
+        _responseMarkdown.value = ""
     }
 
     fun updateTranslationLanguage(language: TranslationLanguage) {
@@ -120,9 +122,6 @@ class TranslationViewModel(
         translate(translateApi)
     }
 
-    /** The Naver dict result renders in a WebView on Android; not ported. */
-    fun isWebViewStyle(): Boolean = false
-
     fun translate(
         translateApi: TRANSLATE_API = _translateMethod.value,
         userMessage: String? = null,
@@ -130,6 +129,7 @@ class TranslationViewModel(
         _translateMethod.value = translateApi
         config.ai.externalSearchMethod = translateApi
         _responseMessage.value = AnnotatedString("...")
+        _responseMarkdown.value = ""
 
         if (userMessage != null) {
             _inputMessage.value = userMessage
@@ -221,6 +221,7 @@ class TranslationViewModel(
             when (val result = openAiRepository.queryGemini(messages, gptActionInfo)) {
                 is ApiResult.Success -> {
                     toBeSavedResponseString = result.value
+                    _responseMarkdown.value = result.value
                     _responseMessage.value = HelperUnit.parseMarkdown(result.value)
                 }
                 is ApiResult.Failure -> emitFailure(result)
@@ -235,6 +236,7 @@ class TranslationViewModel(
             _responseMessage.value = AnnotatedString("Something went wrong.")
         } else {
             toBeSavedResponseString = responseContent.replace("<think>\n\n</think>\n\n", "")
+            _responseMarkdown.value = toBeSavedResponseString
             _responseMessage.value = HelperUnit.parseMarkdown(toBeSavedResponseString)
         }
     }
@@ -247,6 +249,7 @@ class TranslationViewModel(
             appendResponseAction = {
                 responseString += it
                 toBeSavedResponseString = responseString.unescape()
+                _responseMarkdown.value = toBeSavedResponseString
                 _responseMessage.value = HelperUnit.parseMarkdown(toBeSavedResponseString)
             },
             doneAction = { },
@@ -266,6 +269,7 @@ class TranslationViewModel(
                 "AI request failed: ${failure.message}"
         }
         toBeSavedResponseString = text
+        _responseMarkdown.value = ""
         _responseMessage.value = AnnotatedString(text)
         viewModelScope.launch { _errorFlow.emit(text) }
     }
@@ -355,11 +359,14 @@ class TranslationViewModel(
         updateTranslateMethod(TRANSLATE_API.LLM)
         _inputMessage.value = ""
         _responseMessage.value = AnnotatedString("…")
+        _responseMarkdown.value = ""
         taskStreamJob?.cancel()
         taskStreamJob = viewModelScope.launch {
             progressFlow.collect { progress ->
                 if (progress == null) return@collect
-                _responseMessage.value = HelperUnit.parseMarkdown(renderTaskProgress(progress))
+                val markdown = renderTaskProgress(progress)
+                _responseMarkdown.value = markdown
+                _responseMessage.value = HelperUnit.parseMarkdown(markdown)
             }
         }
     }

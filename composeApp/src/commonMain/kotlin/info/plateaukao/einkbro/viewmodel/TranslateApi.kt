@@ -1,9 +1,8 @@
 package info.plateaukao.einkbro.viewmodel
 
-// Persisted by ordinal (AiConfig.externalSearchMethod), so readers must bounds-check:
-// Papago and DeepL were removed from the middle of this list.
+// Persisted provider IDs must keep their historical values.
 enum class TRANSLATE_API {
-    GOOGLE, NAVER, LLM, OPENAI, GEMINI,
+    GOOGLE, LLM, OPENAI, GEMINI,
 }
 
 fun String.unescape(): String {

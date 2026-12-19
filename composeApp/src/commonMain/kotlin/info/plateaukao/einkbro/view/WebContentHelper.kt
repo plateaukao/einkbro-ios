@@ -653,7 +653,7 @@ class WebContentHelper(
             .replace("__TARGET__", target)
 
     private fun reservedOffset(): Pair<Double, Int> {
-        val offset = config.touch.pageReservedOffsetInString
+        val offset = config.getPageReservedOffset(engine.currentUrl().orEmpty()).trim()
         return if (offset.endsWith('%')) {
             (offset.dropLast(1).toIntOrNull() ?: 0) / 100.0 to 0
         } else {

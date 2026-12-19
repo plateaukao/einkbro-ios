@@ -33,6 +33,7 @@ import androidx.compose.ui.unit.sp
 import info.plateaukao.einkbro.AppServices
 import info.plateaukao.einkbro.database.DomainConfigurationData
 import info.plateaukao.einkbro.resources.Res
+import info.plateaukao.einkbro.resources.setting_title_page_left_value
 import info.plateaukao.einkbro.resources.action_category_translation
 import info.plateaukao.einkbro.resources.black_font
 import info.plateaukao.einkbro.resources.bold_font
@@ -214,6 +215,7 @@ private fun overrideSummary(rule: DomainConfigurationData): String {
         if (rule.enableCookies != null) add(stringResource(Res.string.setting_title_cookie))
         if (rule.shouldTranslateSite != null) add(stringResource(Res.string.action_category_translation))
         if (rule.translationMode != null) add(stringResource(Res.string.translation_mode))
+        if (!rule.pageReservedOffset.isNullOrBlank()) add(stringResource(Res.string.setting_title_page_left_value))
         if (!rule.customCss.isNullOrBlank()) add(scriptPart(Res.string.site_custom_css, rule.customCssEnabled))
         if (!rule.postLoadJavascript.isNullOrBlank()) {
             add(scriptPart(Res.string.site_post_load_js, rule.postLoadJavascriptEnabled))

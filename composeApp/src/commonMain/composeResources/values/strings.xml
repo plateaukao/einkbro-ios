@@ -565,6 +565,8 @@
     <string name="setting_title_other_model_name">Alternative model name</string>
     <string name="setting_summary_other_model_name">Input model name for alternative server</string>
     <string name="setting_title_gemini_model_name">Gemini model name</string>
+    <string name="setting_title_gemini_transcribe_model">Video transcription model</string>
+    <string name="setting_summary_gemini_transcribe_model">Gemini model for videos without captions</string>
     <string name="setting_summary_gemini_model_name">Input Gemini model name (default: gemini-3.5-flash-lite)</string>
     <string name="setting_title_gpt_query_list">AI result history</string>
     <string name="setting_summary_gpt_query_list">Saved AI query results</string>

@@ -90,5 +90,6 @@ object Assets {
         // ChatWebInterface so relative script URLs resolve from a file load.
         "chat.html",
         "marked.min.js",
+        "mermaid_render.js",
     )
 }

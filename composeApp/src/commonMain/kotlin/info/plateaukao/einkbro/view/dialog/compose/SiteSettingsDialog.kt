@@ -47,6 +47,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -79,13 +80,12 @@ import info.plateaukao.einkbro.preference.FontType
 import info.plateaukao.einkbro.preference.TranslationMode
 import info.plateaukao.einkbro.resources.Res
 import info.plateaukao.einkbro.resources.*
-import info.plateaukao.einkbro.util.LocalContext
 import info.plateaukao.einkbro.util.Uri
 import info.plateaukao.einkbro.util.screenHeightDp
-import info.plateaukao.einkbro.view.EBToast
 import org.jetbrains.compose.resources.DrawableResource
 import org.jetbrains.compose.resources.stringResource
 import org.jetbrains.compose.resources.vectorResource
+import kotlinx.coroutines.launch
 
 const val DEFAULT_DESKTOP_VIEWPORT_WIDTH = 1280
 
@@ -100,7 +100,7 @@ fun SiteSettingsDialogContent(
     onDismiss: () -> Unit = {},
 ) {
     val config = AppServices.config
-    val context = LocalContext.current
+    val scope = rememberCoroutineScope()
     val maxDialogHeight = (screenHeightDp() * 0.85f).dp
     SiteSettingsContent(
         modifier = Modifier
@@ -120,9 +120,10 @@ fun SiteSettingsDialogContent(
         globalAdBlock = config.browser.adBlock,
         globalCookies = config.browser.cookies,
         globalTranslationMode = config.translation.translationMode,
-        onEditText = { title, _, _ ->
-            // Android opens TextEditorDialogFragment for CSS/JS editing.
-            EBToast.show(context, "would open text editor: $title")
+        onEditText = { title, initial, onResult ->
+            scope.launch {
+                AppServices.dialogManager.getTextInputWithTitle(title, initial)?.let(onResult)
+            }
         },
         onSave = { updatedConfig ->
             config.updateDomainConfig(updatedConfig)
@@ -203,6 +204,7 @@ fun SiteSettingsContent(
     val hintCookies = hintFor { it.enableCookies }
     val hintTranslateSite = hintFor { it.shouldTranslateSite }
     val hintTranslationMode = hintFor { it.translationMode }
+    val hintPageReservedOffset = hintFor { it.pageReservedOffset?.takeIf(String::isNotBlank) }
 
     var fontSize by remember(selectedKey) { mutableStateOf(rule.fontSize) }
     var fontType by remember(selectedKey) { mutableStateOf(rule.fontType) }
@@ -218,6 +220,7 @@ fun SiteSettingsContent(
     var cookies by remember(selectedKey) { mutableStateOf(rule.enableCookies) }
     var translateSite by remember(selectedKey) { mutableStateOf(rule.shouldTranslateSite) }
     var translationMode by remember(selectedKey) { mutableStateOf(rule.translationMode) }
+    var pageReservedOffset by remember(selectedKey) { mutableStateOf(rule.pageReservedOffset) }
     var customCss by remember(selectedKey) { mutableStateOf(rule.customCss.orEmpty()) }
     var customCssEnabled by remember(selectedKey) { mutableStateOf(rule.customCssEnabled) }
     var postLoadJs by remember(selectedKey) { mutableStateOf(rule.postLoadJavascript.orEmpty()) }
@@ -238,6 +241,7 @@ fun SiteSettingsContent(
         enableCookies = cookies,
         shouldTranslateSite = translateSite,
         translationMode = translationMode,
+        pageReservedOffset = pageReservedOffset?.ifBlank { null },
         customCss = customCss.ifBlank { null },
         postLoadJavascript = postLoadJs.ifBlank { null },
         customCssEnabled = customCssEnabled,
@@ -261,6 +265,7 @@ fun SiteSettingsContent(
     val fbCookies = inherited.enableCookies ?: globalCookies
     val fbTranslateSite = inherited.shouldTranslateSite ?: false
     val fbTranslationMode = inherited.translationMode ?: globalTranslationMode
+    val fbPageReservedOffset = inherited.pageReservedOffset ?: AppServices.config.touch.pageReservedOffsetInString
 
     Column(
         modifier = modifier.padding(16.dp),
@@ -390,6 +395,15 @@ fun SiteSettingsContent(
                     else stringResource(Res.string.site_force_viewport_width_hint),
             )
 
+            NullableTextRow(
+                label = stringResource(Res.string.setting_title_page_left_value),
+                value = pageReservedOffset,
+                globalValue = fbPageReservedOffset,
+                fallbackHint = hintPageReservedOffset,
+                onEditText = onEditText,
+                onValueChange = { pageReservedOffset = it },
+            )
+
             NullableBooleanRow(
                 label = stringResource(Res.string.setting_title_javascript),
                 value = javascript,
@@ -501,6 +515,7 @@ fun SiteSettingsContent(
                         adBlock = null; cookies = null
                         whiteBackground = null; invertColor = null
                         translateSite = null; translationMode = null
+                        pageReservedOffset = null
                         customCss = ""; postLoadJs = ""
                         customCssEnabled = true; postLoadJsEnabled = true
                     },
@@ -768,11 +783,48 @@ private fun SectionHeader(title: String) {
     )
 }
 
-/**
- * A row with a nullable boolean override. Left checkbox toggles per-site override.
- * State icon before the label shows current value. Tapping the icon enables override
- * (if not yet) and flips the value.
- */
+/** Text override with an inherited fallback. */
+@Composable
+private fun NullableTextRow(
+    label: String,
+    value: String?,
+    globalValue: String,
+    fallbackHint: String,
+    onEditText: (String, String, (String) -> Unit) -> Unit,
+    onValueChange: (String?) -> Unit,
+) {
+    val hasOverride = !value.isNullOrBlank()
+    val effectiveValue = value?.takeIf(String::isNotBlank) ?: globalValue
+    val color = MaterialTheme.colors.onBackground
+    Row(
+        modifier = Modifier.fillMaxWidth().padding(vertical = 4.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Checkbox(
+            checked = hasOverride,
+            onCheckedChange = { onValueChange(if (it) effectiveValue else null) },
+            colors = CheckboxDefaults.colors(
+                checkedColor = color,
+                uncheckedColor = color,
+                checkmarkColor = MaterialTheme.colors.background,
+            ),
+        )
+        Spacer(Modifier.width(8.dp))
+        Column(Modifier.weight(1f)) {
+            Text(label, fontSize = 14.sp, color = color)
+            if (!hasOverride) Text(fallbackHint, fontSize = 10.sp, color = color.copy(alpha = 0.45f))
+        }
+        OutlinedButton(
+            onClick = { onEditText(label, effectiveValue) { onValueChange(it.trim().ifBlank { null }) } },
+            colors = ButtonDefaults.outlinedButtonColors(contentColor = color),
+        ) {
+            Text(if (hasOverride) effectiveValue else stringResource(Res.string.whitelist_add),
+                fontSize = 12.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
+        }
+    }
+}
+
+/** A nullable toggle showing the inherited value until explicitly overridden. */
 @Composable
 private fun NullableBooleanRow(
     label: String,

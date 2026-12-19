@@ -220,11 +220,6 @@ class BrowserViewModel : ViewModel(), WebViewEngineListener {
         helpers[album.id] = WebContentHelper(engine, config)
         if (Assets.isLoaded) {
             engine.installUserScript(Assets.get("fix_scrolling.js"), atDocumentStart = false)
-            if (!config.browser.enableVideoAutoplay) {
-                engine.installUserScript(
-                    Assets.get("disable_video_autoplay.js"), atDocumentStart = true
-                )
-            }
             registerInteractionBridge(engine)
         }
         // Android EBWebView init: the start-page search bridge is attached to
@@ -302,6 +297,13 @@ class BrowserViewModel : ViewModel(), WebViewEngineListener {
     fun reapplyWebConfig() {
         engines.values.forEach { engine ->
             applyWebConfig(engine, engine.currentUrl().orEmpty().ifBlank { DEFAULT_HOME })
+        }
+    }
+
+    fun reapplySiteSettings() {
+        reapplyWebConfig()
+        engines.values.filter { it.album.isLoaded && !it.album.isAIPage }.forEach { engine ->
+            helpers[engine.album.id]?.updateCssStyle()
         }
     }
 
@@ -919,6 +921,7 @@ class BrowserViewModel : ViewModel(), WebViewEngineListener {
         // In-app pages (start page, error page) never write history (Android
         // EBWebViewClient excludes einkbro:// urls the same way).
         if (url.isBlank() || url == "about:blank" || url.startsWith("einkbro://")) return
+        config.getPostLoadJavascript(url)?.let { engine.evaluateJavascript(it) }
         // Signal the UI to auto-translate this site if the user marked it.
         if (engine === currentEngine) {
             lastFinishedUrl = url

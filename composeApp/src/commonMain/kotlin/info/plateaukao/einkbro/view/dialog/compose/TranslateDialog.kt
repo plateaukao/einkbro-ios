@@ -1,7 +1,6 @@
 package info.plateaukao.einkbro.view.dialog.compose
 
 import androidx.compose.foundation.ExperimentalFoundationApi
-import androidx.compose.foundation.ScrollState
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.combinedClickable
@@ -34,7 +33,6 @@ import androidx.compose.material.icons.filled.ContentCopy
 import androidx.compose.material.icons.filled.Done
 import androidx.compose.material.icons.filled.KeyboardArrowUp
 import androidx.compose.material.icons.filled.Save
-import androidx.compose.material.icons.filled.Search
 import androidx.compose.material.icons.filled.Translate
 import androidx.compose.material.icons.outlined.Info
 import androidx.compose.runtime.Composable
@@ -95,7 +93,6 @@ fun TranslateDialogContent(
 
     TranslateResponse(
         translationViewModel,
-        showExtraIcons = true,
         onTargetLanguageClick = {
             // Android opens TranslationLanguageDialog and re-translates.
             EBToast.show(context, "would show translation language picker")
@@ -108,7 +105,6 @@ fun TranslateDialogContent(
 @Composable
 private fun TranslateResponse(
     viewModel: TranslationViewModel,
-    showExtraIcons: Boolean,
     onTargetLanguageClick: () -> Unit,
     closeClick: () -> Unit,
     isWholePageMode: Boolean = false,
@@ -117,6 +113,7 @@ private fun TranslateResponse(
     val iconPadding = 5.dp
     val requestMessage by viewModel.inputMessage.collectAsState()
     val responseMessage by viewModel.responseMessage.collectAsState()
+    val responseMarkdown by viewModel.responseMarkdown.collectAsState()
     val rotateScreen by viewModel.rotateResultScreen.collectAsState()
     val showRequest = remember { mutableStateOf(false) }
 
@@ -135,7 +132,6 @@ private fun TranslateResponse(
     }
 
     val translateGoogle = remember { { viewModel.translate(TRANSLATE_API.GOOGLE) } }
-    val translateNaver = remember { { viewModel.translate(TRANSLATE_API.NAVER) } }
 
     val maxHeight = (screenHeightDp() * 0.8).dp
     // Wide result card: tablets get a fixed 600dp; phones stretch to the dialog
@@ -172,9 +168,6 @@ private fun TranslateResponse(
                     GptRow(viewModel)
                 }
                 GoogleButton(iconSize, iconPadding, translateGoogle, onTargetLanguageClick)
-                if (showExtraIcons) {
-                    NaverButton(iconSize, iconPadding, translateNaver)
-                }
                 InfoButton(showRequest, iconSize)
             }
             CloseButton(iconSize, iconPadding, closeClick)
@@ -195,10 +188,7 @@ private fun TranslateResponse(
                 .onGloballyPositioned { coordinates ->
                     viewportHeight = coordinates.size.height
                 }
-                .conditionalScroll(
-                    !viewModel.isWebViewStyle(),
-                    scrollState
-                ),
+                .verticalScroll(scrollState),
             horizontalAlignment = Alignment.End
         ) {
             if (showRequest.value) {
@@ -212,11 +202,8 @@ private fun TranslateResponse(
                 )
                 ThemedDivider()
             }
-            if (viewModel.isWebViewStyle() && responseMessage.text != "...") {
-                WebResultView(
-                    modifier = Modifier.align(Alignment.CenterHorizontally),
-                    responseMessage.text
-                )
+            if (responseMarkdown.isNotBlank() && hasRichMarkdown(responseMarkdown)) {
+                RichMarkdownResponse(responseMarkdown, Modifier.fillMaxWidth())
             } else {
                 Text(
                     text = responseMessage,
@@ -263,25 +250,6 @@ private fun InfoButton(
             .padding(10.dp)
             .clickable {
                 showRequest.value = !showRequest.value
-            }
-    )
-}
-
-@Composable
-private fun NaverButton(
-    iconSize: Dp,
-    iconPadding: Dp,
-    translateNaver: () -> Unit,
-) {
-    Icon(
-        imageVector = Icons.Default.Search,
-        contentDescription = "Naver dict icon",
-        tint = MaterialTheme.colors.onBackground,
-        modifier = Modifier
-            .size(iconSize)
-            .padding(iconPadding)
-            .clickable {
-                translateNaver()
             }
     )
 }
@@ -489,30 +457,7 @@ fun RoundedDragBar(width: Dp = 100.dp) {
     }
 }
 
-/**
- * The Android original embeds the app's WebView (AndroidView) to render the
- * Naver dict result page; the port shows the result URL as text instead.
- */
-@Composable
-private fun WebResultView(modifier: Modifier, webContent: String) {
-    val context = LocalContext.current
-    Text(
-        text = webContent,
-        color = MaterialTheme.colors.onBackground,
-        modifier = modifier
-            .heightIn(max = 400.dp)
-            .width(500.dp)
-            .padding(10.dp)
-            .clickable { EBToast.show(context, "would load in WebView: $webContent") },
-    )
-}
-
 @Composable
 fun PreviewRoundedDragBar() {
     RoundedDragBar()
 }
-
-private fun Modifier.conditionalScroll(applyScroll: Boolean, scrollState: ScrollState): Modifier =
-    this.then(
-        if (applyScroll) Modifier.verticalScroll(scrollState) else Modifier
-    )

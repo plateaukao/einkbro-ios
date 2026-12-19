@@ -5,6 +5,7 @@ import info.plateaukao.einkbro.data.remote.HttpClientProvider
 import info.plateaukao.einkbro.database.BookmarkManager
 import info.plateaukao.einkbro.database.VideoTranscript
 import info.plateaukao.einkbro.preference.ConfigManager
+import info.plateaukao.einkbro.preference.AiConfig
 import info.plateaukao.einkbro.util.System
 import info.plateaukao.einkbro.util.platformDefaultLanguage
 import io.ktor.client.plugins.timeout
@@ -65,11 +66,14 @@ private data class GeminiContent(val parts: List<GeminiPart>)
 private data class GeminiSafetySetting(val category: String, val threshold: String)
 
 @Serializable
-private data class GeminiThinkingConfig(val thinkingBudget: Int)
+private data class GeminiThinkingConfig(
+    val thinkingBudget: Int? = null,
+    val thinkingLevel: String? = null,
+)
 
 @Serializable
 private data class GeminiGenerationConfig(
-    val thinkingConfig: GeminiThinkingConfig,
+    val thinkingConfig: GeminiThinkingConfig? = null,
     val mediaResolution: String,
 )
 
@@ -254,18 +258,28 @@ class YouTubeCaptionFetcher(
     private sealed interface GeminiOutcome {
         data class Transcript(val text: String) : GeminiOutcome
         data object NoSpeech : GeminiOutcome
-        data class Error(val message: String, val transient: Boolean) : GeminiOutcome
+        data class Error(val message: String, val transient: Boolean, val httpCode: Int = 0) : GeminiOutcome
     }
 
-    private suspend fun requestGeminiTranscript(videoId: String): GeminiOutcome = try {
-        val model = config.ai.geminiModel.ifBlank { "gemini-3.5-flash-lite" }
+    private suspend fun requestGeminiTranscript(videoId: String): GeminiOutcome {
+        val model = config.ai.geminiTranscribeModel.ifBlank { AiConfig.DEFAULT_GEMINI_TRANSCRIBE_MODEL }
+        val outcome = postGenerateContent(model, geminiRequestBody(videoId, thinkingConfigFor(model)))
+        // Older and newer Gemini families accept different thinking knobs.
+        return if (outcome is GeminiOutcome.Error && outcome.httpCode == 400) {
+            postGenerateContent(model, geminiRequestBody(videoId, null))
+        } else outcome
+    }
+
+    private fun thinkingConfigFor(model: String): GeminiThinkingConfig =
+        if (model.startsWith("gemini-2")) GeminiThinkingConfig(thinkingBudget = 0)
+        else GeminiThinkingConfig(thinkingLevel = "low")
+
+    private suspend fun postGenerateContent(model: String, body: String): GeminiOutcome = try {
         val response = client.post("$GEMINI_API_PREFIX$model:generateContent") {
             contentType(ContentType.Application.Json)
             header("x-goog-api-key", config.ai.geminiApiKey)
-            setBody(geminiRequestBody(videoId))
-            // Gemini has to ingest the whole video before answering, so this has
-            // to override the shared client's 2-minute request timeout.
-            timeout { requestTimeoutMillis = 300_000 }
+            setBody(body)
+            timeout { requestTimeoutMillis = 600_000 }
         }
         val code = response.status.value
         val body = response.bodyAsText()
@@ -273,14 +287,13 @@ class YouTubeCaptionFetcher(
             GeminiOutcome.Error(
                 "Gemini ($code): ${parseGeminiError(body)}",
                 transient = code == 429 || code >= 500,
+                httpCode = code,
             )
         } else {
             val text = json.decodeFromString(GeminiResponse.serializer(), body)
                 .candidates.firstOrNull()
                 ?.content?.parts
-                // thinkingBudget=0 is requested below, but a model that declines
-                // to honour it would otherwise fold its reasoning into the
-                // transcript.
+                // A model may still include thinking output even when asked for less.
                 ?.filterNot { it.thought }
                 ?.joinToString("") { it.text }
                 ?.trim()
@@ -298,7 +311,7 @@ class YouTubeCaptionFetcher(
         "unknown error"
     }
 
-    private fun geminiRequestBody(videoId: String): String {
+    private fun geminiRequestBody(videoId: String, thinkingConfig: GeminiThinkingConfig?): String {
         val request = GeminiRequest(
             contents = listOf(
                 GeminiContent(
@@ -315,7 +328,7 @@ class YouTubeCaptionFetcher(
                 GeminiSafetySetting("HARM_CATEGORY_DANGEROUS_CONTENT", "BLOCK_NONE"),
             ),
             generationConfig = GeminiGenerationConfig(
-                thinkingConfig = GeminiThinkingConfig(thinkingBudget = 0),
+                thinkingConfig = thinkingConfig,
                 // Transcription only needs the audio track; low resolution cuts the
                 // video-frame token cost roughly 4x, which matters on the free tier.
                 mediaResolution = "MEDIA_RESOLUTION_LOW",

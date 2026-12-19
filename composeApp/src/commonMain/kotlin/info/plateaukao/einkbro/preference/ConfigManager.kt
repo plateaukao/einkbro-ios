@@ -151,6 +151,9 @@ class ConfigManager(
     // one rule key at a time and shows what the rest of the chain would give.
     fun getEffectiveConfig(url: String): DomainConfigurationData = domain.getEffectiveConfig(url)
 
+    fun getPageReservedOffset(url: String): String =
+        domain.getPageReservedOffset(url, touch.pageReservedOffsetInString)
+
     fun getInheritedConfig(url: String, excludingKey: String): DomainConfigurationData =
         domain.getInheritedConfig(url, excludingKey)
 

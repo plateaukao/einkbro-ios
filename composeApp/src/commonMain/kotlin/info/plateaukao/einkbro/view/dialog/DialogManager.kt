@@ -82,11 +82,17 @@ class DialogManager(private val context: Context = Context()) {
         titleId: StringResource,
         descriptionId: StringResource? = null,
         defaultValue: T,
+    ): String? = getTextInputWithTitle(blockingString(titleId), defaultValue?.toString().orEmpty(), descriptionId?.let { blockingString(it) })
+
+    suspend fun getTextInputWithTitle(
+        title: String,
+        defaultValue: String,
+        description: String? = null,
     ): String? = suspendCancellableCoroutine { cont ->
         pendingTextInput.value = TextInputRequest(
-            title = blockingString(titleId),
-            description = descriptionId?.let { blockingString(it) },
-            initialValue = defaultValue?.toString().orEmpty(),
+            title = title,
+            description = description,
+            initialValue = defaultValue,
         ) { result ->
             pendingTextInput.value = null
             if (cont.isActive) cont.resume(result)

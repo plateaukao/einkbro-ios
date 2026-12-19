@@ -214,6 +214,12 @@ fun buildGptGeminiSettingItems(deps: SettingScreenDeps): List<SettingItemInterfa
             Res.string.setting_summary_gemini_model_name,
             config.ai::geminiModel
         ),
+        ValueSettingItem(
+            Res.string.setting_title_gemini_transcribe_model,
+            null,
+            Res.string.setting_summary_gemini_transcribe_model,
+            config.ai::geminiTranscribeModel
+        ),
         testConnectionItem(deps, GptActionType.Gemini) { config.ai.geminiModel },
     )
 }

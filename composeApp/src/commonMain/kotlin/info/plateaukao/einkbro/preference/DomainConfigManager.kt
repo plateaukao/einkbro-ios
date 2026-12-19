@@ -77,6 +77,7 @@ class DomainConfigManager(
             enableAdBlock = chain.firstNotNullOfOrNull { it.enableAdBlock },
             enableCookies = chain.firstNotNullOfOrNull { it.enableCookies },
             translationMode = chain.firstNotNullOfOrNull { it.translationMode },
+            pageReservedOffset = chain.firstNotNullOfOrNull { it.pageReservedOffset?.takeIf(String::isNotBlank) },
             customCss = chain.firstNotNullOfOrNull { it.activeCustomCss },
             postLoadJavascript = chain.firstNotNullOfOrNull { it.activePostLoadJavascript },
         )
@@ -233,6 +234,17 @@ class DomainConfigManager(
 
     fun getTranslationMode(url: String): TranslationMode =
         resolve(url) { it.translationMode } ?: translation.translationMode
+
+    fun getPageReservedOffset(url: String, globalValue: String): String =
+        resolve(url) { it.pageReservedOffset?.trim()?.takeIf(::isValidPageReservedOffset) }
+            ?: globalValue
+
+    private fun isValidPageReservedOffset(value: String): Boolean =
+        if (value.endsWith('%')) {
+            (value.dropLast(1).toIntOrNull() ?: -1) in 0..99
+        } else {
+            (value.toIntOrNull() ?: -1) >= 0
+        }
 
     fun getCustomCss(url: String): String? = resolve(url) { it.activeCustomCss }
 

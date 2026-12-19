@@ -39,6 +39,7 @@ data class DomainConfigurationData(
     var enableAdBlock: Boolean? = null,
     var enableCookies: Boolean? = null,
     var translationMode: TranslationMode? = null,
+    var pageReservedOffset: String? = null,
     var customCss: String? = null,
     var postLoadJavascript: String? = null,
     // Off = keep the script but do not apply it (temporary disable without
@@ -66,6 +67,7 @@ data class DomainConfigurationData(
             fontSize, fontType, boldFontStyle, blackFontStyle, fontBoldness,
             desktopMode, desktopViewportWidth, enableJavascript, enableAdBlock, enableCookies,
             translationMode, customCss?.takeIf { it.isNotBlank() },
+            pageReservedOffset?.takeIf { it.isNotBlank() },
             postLoadJavascript?.takeIf { it.isNotBlank() },
         ).count { it != null }
 
@@ -92,6 +94,7 @@ data class DomainConfigurationData(
         enableAdBlock = enableAdBlock ?: fallback.enableAdBlock,
         enableCookies = enableCookies ?: fallback.enableCookies,
         translationMode = translationMode ?: fallback.translationMode,
+        pageReservedOffset = pageReservedOffset?.takeIf { it.isNotBlank() } ?: fallback.pageReservedOffset,
         customCss = customCss?.takeIf { it.isNotBlank() } ?: fallback.customCss,
         postLoadJavascript = postLoadJavascript?.takeIf { it.isNotBlank() } ?: fallback.postLoadJavascript,
         // the on/off switch travels with whichever side supplied the script

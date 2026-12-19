@@ -119,10 +119,11 @@ class WKWebViewEngine(
     // Strong refs: WKUserContentController holds message handlers weakly.
     private val messageHandlers = mutableMapOf<String, ScriptMessageHandler>()
 
-    // Every installed user script, so the set can be re-added after
+    // Scripts that persist across navigations, so they can be re-added after
     // removeAllUserScripts (WKUserContentController can't remove one script).
     private val userScripts = mutableListOf<WKUserScript>()
     private var documentStartCss: String? = null
+    private var autoplayBlockInstalled = false
 
     // Set when WebKit's content process died while this tab was off-screen
     // (jetsam reclaiming a background WebContent process); the reload waits
@@ -131,6 +132,8 @@ class WKWebViewEngine(
     private var reloadWhenShown = false
 
     private val browserConfig = AppServices.config.browser
+    private val shouldBlockAutoplay: Boolean
+        get() = Assets.isLoaded && !album.isAIPage && !browserConfig.enableVideoAutoplay
     private val refreshTarget = RefreshTarget { webView.reload() }
 
     val webView: WKWebView = EBWKWebView(
@@ -384,22 +387,28 @@ class WKWebViewEngine(
     }
 
     /**
-     * Installs the per-site style CSS (fonts, text size, custom CSS) as a
-     * document-start user script for the main frame, so the first layout is
-     * already the right one instead of the page rendering in its own fonts and
-     * restyling after didFinish (Android applies style CSS at onPageStarted for
-     * the same reason). Called per main-frame navigation before the load is
-     * allowed; a no-op when the CSS is unchanged. The page-finished
-     * updateCssStyle still runs and finds the slot already populated.
+     * Updates the autoplay blocker in all frames and per-site CSS in the main
+     * frame before a main-frame navigation, including a reload from Settings.
      */
-    internal fun refreshDocumentStartCss(url: String) {
+    internal fun refreshDocumentStartScripts(url: String) {
         if (!Assets.isLoaded) return
         val css = listener.documentStartCssFor(this, url)?.takeIf { it.isNotBlank() }
-        if (css == documentStartCss) return
+        val blockAutoplay = shouldBlockAutoplay
+        if (css == documentStartCss && blockAutoplay == autoplayBlockInstalled) return
         documentStartCss = css
+        autoplayBlockInstalled = blockAutoplay
         val controller = webView.configuration.userContentController
         controller.removeAllUserScripts()
         userScripts.forEach { controller.addUserScript(it) }
+        if (blockAutoplay) {
+            controller.addUserScript(
+                WKUserScript(
+                    source = Assets.get("disable_video_autoplay.js"),
+                    injectionTime = WKUserScriptInjectionTime.WKUserScriptInjectionTimeAtDocumentStart,
+                    forMainFrameOnly = false,
+                )
+            )
+        }
         if (css != null) {
             val encoded = Base64.encode(css.encodeToByteArray())
             controller.addUserScript(
@@ -673,9 +682,9 @@ class WKWebViewEngine(
     }
 
     override fun resume() {
-        if (reloadWhenShown) {
+        if (reloadWhenShown || (webView.URL != null && autoplayBlockInstalled != shouldBlockAutoplay)) {
             reloadWhenShown = false
-            webView.reload()
+            reload()
         }
     }
 
@@ -924,7 +933,7 @@ private class NavigationDelegate(
         // URLs): render it, never hand it to the OS or show the leave-app
         // dialog.
         if (scheme == "einkbro") {
-            if (isMainFrame) engine.refreshDocumentStartCss(url?.absoluteString.orEmpty())
+            if (isMainFrame) engine.refreshDocumentStartScripts(url?.absoluteString.orEmpty())
             decisionHandler(WKNavigationActionPolicy.WKNavigationActionPolicyAllow)
             return
         }
@@ -1002,7 +1011,7 @@ private class NavigationDelegate(
             engine.loadSuppressingAppLink(decidePolicyForNavigationAction.request)
             return
         }
-        if (isMainFrame) engine.refreshDocumentStartCss(url?.absoluteString.orEmpty())
+        if (isMainFrame) engine.refreshDocumentStartScripts(url?.absoluteString.orEmpty())
         decisionHandler(WKNavigationActionPolicy.WKNavigationActionPolicyAllow)
     }
 
